@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cable & Connector Matching Game</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#3b82f6', // Blue-500
+                        secondary: '#10b981', // Emerald-500
+                        error: '#ef4444', // Red-500
+                        background: '#f8f8f8',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .draggable-item {
+            cursor: grab;
+            transition: transform 0.1s, opacity 0.3s;
+        }
+        .draggable-item:hover {
+            transform: scale(1.03);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .drag-over {
+            border: 2px dashed #93c5fd; /* Blue-300 */
+            background-color: #eff6ff; /* Blue-50 */
+        }
+    </style>
+</head>
+<body class="bg-background min-h-screen p-4 md:p-8 font-sans">
+
+    <div class="max-w-7xl mx-auto">
+        <h1 class="text-3xl md:text-4xl font-extrabold text-gray-800 mb-6 text-center">
+            Cable & Connector Matching Challenge
+        </h1>
+
+        <!-- Control Panel -->
+        <div class="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-4 mb-8">
+            <button id="checkButton" onclick="checkAnswers()" class="px-6 py-3 bg-primary text-white font-semibold rounded-xl shadow-lg hover:bg-blue-600 transition duration-150">
+                Check Answers
+            </button>
+            <button id="shuffleButton" onclick="resetAndShuffle()" class="px-6 py-3 bg-gray-500 text-white font-semibold rounded-xl shadow-lg hover:bg-gray-600 transition duration-150">
+                Shuffle Board
+            </button>
+        </div>
+
+        <!-- Feedback Message Box -->
+        <div id="messageBox" class="text-center p-4 rounded-xl mb-6 hidden shadow-md" role="alert"></div>
+
+
+        <!-- Main Content Area: Matching Grid and Draggable Pools -->
+        <div class="flex flex-col lg:flex-row gap-8">
+
+            <!-- Draggable Item Pools (Right Side on large screen, Bottom on small) -->
+            <div class="lg:w-1/3 order-3 lg:order-1 space-y-6">
+                <!-- Names Pool -->
+                <div class="bg-white p-4 rounded-xl shadow-lg">
+                    <h2 class="text-xl font-bold text-gray-700 mb-4 border-b pb-2">Drag Names</h2>
+                    <div id="namePool" class="flex flex-wrap gap-2 min-h-[5rem]">
+                        <!-- Draggable Name Cards go here -->
+                    </div>
+                </div>
+
+                <!-- Definitions Pool -->
+                <div class="bg-white p-4 rounded-xl shadow-lg">
+                    <h2 class="text-xl font-bold text-gray-700 mb-4 border-b pb-2">Drag Definitions</h2>
+                    <div id="definitionPool" class="flex flex-wrap gap-2 min-h-[10rem]">
+                        <!-- Draggable Definition Cards go here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Matching Grid (Left Side on large screen, Top on small) -->
+            <div class="lg:w-2/3 order-1 lg:order-3 bg-white p-4 md:p-6 rounded-xl shadow-lg">
+                <div class="grid grid-cols-3 text-sm md:text-base font-bold text-gray-700 border-b-2 pb-2 mb-4">
+                    <div class="text-left p-2">Image</div>
+                    <div class="text-center p-2">Name Slot</div>
+                    <div class="text-left p-2">Definition Slot</div>
+                </div>
+                <div id="matchingGrid" class="space-y-4">
+                    <!-- Matching Rows go here -->
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- Data from the Study Guide ---
+        const initialData = [
+            { id: 1, name: "HDMI", image: "images/hdmi.png", definition: "High-definition digital video and audio signal transmission. Used in a wider variety of devices like TVs, projectors- not just monitors." },
+            { id: 2, name: "DVI", image: "images/dvi.png", definition: "Transfers digital and/or analog video signals to a display. Older tech and seen in older monitors and projectors" },
+            { id: 3, name: "DisplayPort", image: "images/displayport.png", definition: "High-performance digital video, audio, and power transfer. Seen more often in monitors." },
+            { id: 4, name: "VGA", image: "images/vga.png", definition: "Legacy standard for analog video (no sound) transmission to a display. 15 pins" },
+            { id: 5, name: "Fiber Optic Cable", image: "images/fiber.png", definition: "Transmits data over long distances using light (high speed). SC, LC, ST, etc..." },
+            { id: 6, name: "Ethernet Cable", image: "images/ether.png", definition: "Networking cable for local area network (LAN) connections." },
+            { id: 7, name: "RJ-45", image: "images/rj45.png", definition: "Connector used for terminated Ethernet network cables." },
+            { id: 8, name: "RJ-11", image: "images/rj11.png", definition: "Connector primarily used for telephone and DSL lines." },
+            { id: 9, name: "USB-C", image: "images/usbc.png", definition: "Universal standard for power, data, and video (often replaces older standards & reversible)" },
+            { id: 10, name: "Thunderbolt", image: "images/thunder.png", definition: "High-speed protocol combining data, video, and power delivery (PC peripherals). If buying docking station look for the thunderbolt!" },
+            { id: 11, name: "USB-A", image: "images/usba.png", definition: "Classic, rectangular connector for most PC peripherals and data transfer." },
+            { id: 12, name: "Coaxial Cable", image: "images/coax.png", definition: "Type of cable that transmits common signals like cable TV and internet. Most often associate with the F-Type connector(owie!)" },
+            { id: 13, name: "F-Type Connector", image: "images/ftype.png", definition: "Connects coaxial cables to devices (modems, TVs, satellite dishes)...ouch!" },
+            { id: 14, name: "DB-9 / DB-25 Connectors", image: "images/db.png", definition: "Standard connectors for legacy serial data communications. (9 or 25 pin)" },
+            { id: 15, name: "Serial Cable", image: "images/serial.png", definition: "AKA RS-232. Cable that transfers data sequentially, bit by bit (used for legacy devices/modems)." },
+            { id: 16, name: "SATA Data Cable", image: "images/satad.png", definition: "Internal cable for high-speed data transfer to/from storage drives. SATA 7-pin" },
+            { id: 17, name: "SATA Power Cable", image: "images/satap.png", definition: "Internal cable to supply power to SATA storage devices (HDDs/SSDs). SATA 15-pin" },
+        ];
+
+        let currentGridData = [];
+        let namePoolData = [];
+        let definitionPoolData = [];
+        let gameActive = true;
+        let scrollInterval = null;
+        const scrollThreshold = 100; // Pixels from top/bottom edge to trigger scroll
+        const scrollSpeed = 10; // Pixels to scroll per interval
+
+        // --- Utility Functions ---
+
+        // Simple Fisher-Yates shuffle
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // Gets a text representation for the placeholder image
+        function getPlaceholderText(imagePath) {
+            try {
+                const filename = imagePath.split('/').pop().split('.')[0].toUpperCase();
+                return filename.length > 10 ? filename.substring(0, 10) + '...' : filename;
+            } catch (e) {
+                return 'IMAGE';
+            }
+        }
+
+        function displayMessage(message, type = 'info') {
+            const messageBox = document.getElementById('messageBox');
+            messageBox.textContent = message;
+            messageBox.className = 'text-center p-4 rounded-xl mb-6 shadow-md'; // Reset classes
+            messageBox.classList.remove('hidden');
+
+            if (type === 'success') {
+                messageBox.classList.add('bg-secondary', 'text-white', 'font-semibold');
+            } else if (type === 'error') {
+                messageBox.classList.add('bg-error', 'text-white', 'font-semibold');
+            } else { // info
+                messageBox.classList.add('bg-blue-100', 'text-blue-800');
+            }
+        }
+
+        // --- Rendering Functions ---
+
+        function renderDraggableItem(id, type, content) {
+            const item = document.createElement('div');
+            // 'type' is 'name' or 'definition'.
+            // 'content' is the text (e.g., 'HDMI' or the full definition)
+            item.className = `draggable-item p-2 rounded-lg shadow-sm text-xs font-medium border border-gray-200 select-none ${type === 'name' ? 'bg-primary text-white hover:bg-blue-600' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'} max-w-full`;
+            item.draggable = true;
+            item.setAttribute('data-id', id); // The ID it must match
+            item.setAttribute('data-type', type); // The type it must match
+            item.textContent = content;
+
+            item.addEventListener('dragstart', handleDragStart);
+            return item;
+        }
+
+        function renderMatchingGrid() {
+            const gridContainer = document.getElementById('matchingGrid');
+            gridContainer.innerHTML = '';
+
+            currentGridData.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'grid grid-cols-3 gap-2 items-center border-b py-2 text-sm md:text-base hover:bg-gray-50';
+
+                // Col 1: Image (Static)
+                const imageCol = document.createElement('div');
+                imageCol.className = 'flex justify-center';
+                const placeholderText = getPlaceholderText(item.image);
+                const placeholderUrl = `https://placehold.co/100x70/3b82f6/ffffff?font=inter&text=${placeholderText}`;
+                
+                // Use a standard img tag with onerror fallback
+                imageCol.innerHTML = `
+                    <img src="${item.image}" alt="Image for ${item.name} (${item.image})"
+                         class="w-full max-w-[100px] h-auto rounded-md shadow"
+                         onerror="this.onerror=null; this.src='${placeholderUrl}'; this.classList.add('p-1', 'border', 'border-primary/50'); this.style.backgroundColor='#eff6ff'; this.style.width='100px'; this.style.height='70px';"
+                    />
+                `;
+                row.appendChild(imageCol);
+
+                // Col 2: Name Drop Zone
+                const nameCol = createDropZone(item.id, 'name');
+                row.appendChild(nameCol);
+
+                // Col 3: Definition Drop Zone
+                const definitionCol = createDropZone(item.id, 'definition');
+                row.appendChild(definitionCol);
+
+                gridContainer.appendChild(row);
+            });
+        }
+
+        function createDropZone(id, type) {
+            const dropZone = document.createElement('div');
+            dropZone.className = `drop-zone flex items-center justify-center min-h-[50px] border-2 border-dashed rounded-lg bg-gray-50 p-2 text-xs text-gray-400 font-medium transition duration-100 ease-in-out`;
+            dropZone.setAttribute('data-target-id', id);
+            dropZone.setAttribute('data-target-type', type);
+            dropZone.textContent = `Drop ${type} here`;
+
+            dropZone.addEventListener('dragover', handleDragOver);
+            dropZone.addEventListener('dragleave', handleDragLeave);
+            dropZone.addEventListener('drop', handleDrop);
+            
+            return dropZone;
+        }
+
+        function renderPools() {
+            const namePool = document.getElementById('namePool');
+            const definitionPool = document.getElementById('definitionPool');
+            namePool.innerHTML = '';
+            definitionPool.innerHTML = '';
+
+            // Render Shuffled Names
+            shuffleArray(namePoolData).forEach(item => {
+                namePool.appendChild(renderDraggableItem(item.id, 'name', item.name));
+            });
+
+            // Render Shuffled Definitions
+            shuffleArray(definitionPoolData).forEach(item => {
+                definitionPool.appendChild(renderDraggableItem(item.id, 'definition', item.definition));
+            });
+        }
+
+        // --- Drag & Drop Handlers ---
+
+        function handleDragStart(e) {
+            if (!gameActive) return e.preventDefault();
+            const draggedId = e.target.getAttribute('data-id');
+            const draggedType = e.target.getAttribute('data-type');
+            e.dataTransfer.setData('text/plain', JSON.stringify({ id: draggedId, type: draggedType }));
+            setTimeout(() => e.target.classList.add('opacity-50'), 0);
+            
+            // Start listening for drag scroll events on the window
+            window.addEventListener('drag', handleWindowDragScroll);
+            window.addEventListener('dragend', handleWindowDragEnd);
+        }
+
+        // New function to handle drag scrolling
+        function handleWindowDragScroll(e) {
+            const mouseY = e.clientY;
+            const windowHeight = window.innerHeight;
+
+            if (scrollInterval) {
+                clearInterval(scrollInterval);
+                scrollInterval = null;
+            }
+
+            if (mouseY < scrollThreshold) {
+                // Scroll up (closer to the top of the window)
+                scrollInterval = setInterval(() => {
+                    window.scrollBy(0, -scrollSpeed);
+                }, 20);
+            } else if (windowHeight - mouseY < scrollThreshold) {
+                // Scroll down (closer to the bottom of the window)
+                scrollInterval = setInterval(() => {
+                    window.scrollBy(0, scrollSpeed);
+                }, 20);
+            }
+        }
+
+        // New function to stop drag scrolling
+        function handleWindowDragEnd() {
+            if (scrollInterval) {
+                clearInterval(scrollInterval);
+                scrollInterval = null;
+            }
+            window.removeEventListener('drag', handleWindowDragScroll);
+            window.removeEventListener('dragend', handleWindowDragEnd);
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault(); // Allows the drop
+            e.dataTransfer.dropEffect = 'move';
+            e.currentTarget.classList.add('drag-over');
+        }
+
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('drag-over');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over');
+            
+            if (!gameActive) return;
+
+            const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+            const draggedId = data.id;
+            const draggedType = data.type;
+
+            const target = e.currentTarget;
+            const targetType = target.getAttribute('data-target-type');
+            
+            // 1. Check if item type matches target type
+            if (draggedType !== targetType) {
+                displayMessage(`Incorrect: You can only drop a ${draggedType.toUpperCase()} card into a ${targetType.toUpperCase()} slot.`, 'error');
+                return;
+            }
+            
+            // 2. Clear existing content (if any)
+            if (target.children.length > 0) {
+                const existingItem = target.firstChild;
+                // Move the existing item back to its pool
+                if (existingItem.getAttribute('data-type') === 'name') {
+                    document.getElementById('namePool').appendChild(existingItem);
+                } else {
+                    document.getElementById('definitionPool').appendChild(existingItem);
+                }
+                target.innerHTML = '';
+            }
+
+            // 3. Move the new item to the target
+            // Use the dragged ID and type to find the original item, ensuring we find the currently dragged (faded) element
+            const draggedItem = document.querySelector(`.draggable-item[data-id="${draggedId}"][data-type="${draggedType}"].opacity-50`);
+            if (draggedItem) {
+                draggedItem.classList.remove('opacity-50');
+                target.innerHTML = ''; // Ensure text placeholder is gone
+                target.classList.remove('text-gray-400', 'border-dashed');
+                target.classList.add('border-solid', 'border-2', draggedType === 'name' ? 'border-primary' : 'border-gray-300');
+                target.appendChild(draggedItem);
+            }
+            
+            document.getElementById('messageBox').classList.add('hidden'); // Clear any previous error message
+        }
+
+        // --- Game Logic ---
+
+        function checkAnswers() {
+            if (!gameActive) return;
+
+            const dropZones = document.querySelectorAll('.drop-zone');
+            let correctMatches = 0;
+            let totalMatches = initialData.length * 2;
+            let isComplete = true;
+
+            dropZones.forEach(zone => {
+                zone.classList.remove('bg-secondary', 'bg-error', 'text-white', 'font-bold');
+                
+                const targetId = zone.getAttribute('data-target-id');
+                const droppedItem = zone.querySelector('.draggable-item');
+
+                if (!droppedItem) {
+                    isComplete = false;
+                    return; // Skip if empty
+                }
+
+                const droppedId = droppedItem.getAttribute('data-id');
+
+                if (targetId === droppedId) {
+                    correctMatches++;
+                    zone.classList.add('bg-secondary', 'text-white', 'font-bold', 'border-secondary');
+                    droppedItem.draggable = false;
+                } else {
+                    zone.classList.add('bg-error', 'text-white', 'font-bold', 'border-error');
+                }
+            });
+
+            const score = Math.round((correctMatches / totalMatches) * 100);
+
+            if (!isComplete) {
+                displayMessage("Not all slots are filled! Drag a Name and a Definition to every row before checking.", 'info');
+                return;
+            }
+
+            if (correctMatches === totalMatches) {
+                gameActive = false;
+                displayMessage(`Perfect! You got ${correctMatches}/${totalMatches} matches right! (${score}%)`, 'success');
+                document.getElementById('shuffleButton').textContent = 'Play Again';
+            } else {
+                displayMessage(`Oops! You got ${correctMatches}/${totalMatches} matches right. Reset the board to try again!`, 'error');
+                gameActive = false;
+                document.getElementById('shuffleButton').textContent = 'Try Again';
+            }
+        }
+
+        function initializeGame() {
+            // 1. Set the initial grid data
+            currentGridData = initialData;
+            
+            // 2. Prepare the pool data (shuffled names and definitions)
+            namePoolData = initialData.map(item => ({ id: item.id, name: item.name }));
+            definitionPoolData = initialData.map(item => ({ id: item.id, definition: item.definition }));
+
+            // 3. Render
+            renderMatchingGrid();
+            renderPools();
+            
+            // 4. Reset state
+            gameActive = true;
+            document.getElementById('messageBox').classList.add('hidden');
+            document.getElementById('shuffleButton').textContent = 'Shuffle Board';
+            
+            // Clear any active scrolling interval just in case
+            if (scrollInterval) {
+                clearInterval(scrollInterval);
+                scrollInterval = null;
+            }
+        }
+        
+        function resetAndShuffle() {
+            // Re-initialize the game (shuffles the pools and resets the grid)
+            initializeGame();
+        }
+
+        // Start the game when the page loads
+        window.onload = initializeGame;
+
+    </script>
+</body>
+</html>
